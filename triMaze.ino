@@ -1,10 +1,43 @@
 /*
- * ESP32-S3 + TB6612FNG Wi-Fi (UDP) Motor Kontrol Kodu
- * PWMA ve PWMB -> 3.3V donanımsal bağlı
+ * ESP32-S3 + TB6612FNG Senkron UDP Motor Sürücü Kodu
+ * Çoklu Robot Pin Yapılandırması
+ * PWMA ve PWMB -> Donanımsal 3.3V bağlı
  */
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
+
+// ==========================================
+// HANGİ ROBOTA YÜKLÜYORSAN BURAYI DEĞİŞTİR:
+// 1, 2 veya 3 yaz
+// ==========================================
+#define ROBOT_ID 3
+
+// --- HER ROBOTUN KENDİNE ÖZEL PİN BAĞLANTILARI ---
+#if ROBOT_ID == 1
+  #define PIN_AIN1 5
+  #define PIN_AIN2 4
+  #define PIN_BIN1 15
+  #define PIN_BIN2 7
+  #define PIN_STBY 6
+
+#elif ROBOT_ID == 2
+  #define PIN_AIN1 5
+  #define PIN_AIN2 4
+  #define PIN_BIN1 7
+  #define PIN_BIN2 15
+  #define PIN_STBY 6
+
+#elif ROBOT_ID == 3
+  #define PIN_AIN1 4
+  #define PIN_AIN2 5
+  #define PIN_BIN1 7
+  #define PIN_BIN2 15
+  #define PIN_STBY 6
+
+#else
+  #error "Gecersiz ROBOT_ID! Lutfen 1, 2 veya 3 secin."
+#endif
 
 // --- WI-FI AĞ BİLGİLERİ ---
 const char* ssid = "Mertcan";
@@ -14,25 +47,30 @@ const unsigned int UDP_PORT = 4210;
 WiFiUDP udp;
 char packetBuffer[32];
 
-// Pin Tanımları (Kartındaki fiziksel bağlantılara göre ayarla)
-#define PIN_AIN1 5
-#define PIN_AIN2 4
-#define PIN_BIN1 7
-#define PIN_BIN2 15
-#define PIN_STBY 6
-
 unsigned long sonPaketZamani = 0;
-const unsigned long TIMEOUT_SURESI = 800; // 800 ms veri gelmezse güvenlik için durdur
+const unsigned long TIMEOUT_SURESI = 600; // 600 ms veri gelmezse güvenlik kilidi
 
+// 1. İLERİ: Her iki motor da tekerleri ileri sürecek
 void ileriGit() {
   digitalWrite(PIN_STBY, HIGH);
-  digitalWrite(PIN_AIN1, HIGH);
-  digitalWrite(PIN_AIN2, LOW);
+  // Eğer motorlardan biri geri dönüyorsa o kanalın HIGH/LOW yerini değiştir
+  digitalWrite(PIN_AIN1, LOW);
+  digitalWrite(PIN_AIN2, HIGH);
   digitalWrite(PIN_BIN1, HIGH);
   digitalWrite(PIN_BIN2, LOW);
 }
 
+// 2. GERİ: İleri fonksiyonunun tam tersi
 void geriGit() {
+  digitalWrite(PIN_STBY, HIGH);
+  digitalWrite(PIN_AIN1, HIGH);
+  digitalWrite(PIN_AIN2, LOW);
+  digitalWrite(PIN_BIN1, LOW);
+  digitalWrite(PIN_BIN2, HIGH);
+}
+
+// 3. SAĞA DÖN: Sol motor ileri basar, Sağ motor geri çeker (Kendi ekseninde döner)
+void sagaGit() {
   digitalWrite(PIN_STBY, HIGH);
   digitalWrite(PIN_AIN1, LOW);
   digitalWrite(PIN_AIN2, HIGH);
@@ -40,24 +78,16 @@ void geriGit() {
   digitalWrite(PIN_BIN2, HIGH);
 }
 
+// 4. SOLA DÖN: Sol motor geri çeker, Sağ motor ileri basar (Kendi ekseninde döner)
 void solaGit() {
   digitalWrite(PIN_STBY, HIGH);
   digitalWrite(PIN_AIN1, HIGH);
-  digitalWrite(PIN_AIN2, LOW);
-  digitalWrite(PIN_BIN1, LOW);
-  digitalWrite(PIN_BIN2, LOW);
-}
-
-void sagaGit() {
-  digitalWrite(PIN_STBY, HIGH);
-  digitalWrite(PIN_AIN1, LOW);
   digitalWrite(PIN_AIN2, LOW);
   digitalWrite(PIN_BIN1, HIGH);
   digitalWrite(PIN_BIN2, LOW);
 }
 
 void motorlariDurdur() {
-  // Motorları anında frenlemek / durdurmak için girişleri LOW yap
   digitalWrite(PIN_AIN1, LOW);
   digitalWrite(PIN_AIN2, LOW);
   digitalWrite(PIN_BIN1, LOW);
@@ -66,14 +96,6 @@ void motorlariDurdur() {
 
 void setup() {
   Serial.begin(115200);
-  
-  unsigned long baslangic = millis();
-  while (!Serial && (millis() - baslangic < 4000)) {
-    delay(10);
-  }
-  delay(1000);
-
-  Serial.println("\n>>> ESP32-S3 BASLATILDI <<<");
 
   pinMode(PIN_AIN1, OUTPUT);
   pinMode(PIN_AIN2, OUTPUT);
@@ -81,30 +103,32 @@ void setup() {
   pinMode(PIN_BIN2, OUTPUT);
   pinMode(PIN_STBY, OUTPUT);
 
-  // Başlangıçta standby açık, motorlar durur vaziyette
   digitalWrite(PIN_STBY, HIGH);
   motorlariDurdur();
 
+  Serial.println("\n=================================");
+  Serial.printf(">>> ROBOT %d BASLATILIYOR <<<\n", ROBOT_ID);
+  Serial.println("=================================");
+
   // Wi-Fi Bağlantısı
-  Serial.printf("Ag baglantisi kuruluyor: %s\n", ssid);
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid, password);
 
   int deneme = 0;
   while (WiFi.status() != WL_CONNECTED && deneme < 40) {
-    delay(500);
+    delay(400);
     Serial.print(".");
     deneme++;
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("\n[BASARILI] Baglandi!");
-    Serial.print("IP: ");
+    Serial.printf("\n[BASARILI] Robot %d Baglandi!\n", ROBOT_ID);
+    Serial.print("IP Adresi: ");
     Serial.println(WiFi.localIP());
-    Serial.printf("UDP Port: %d\n", UDP_PORT);
+    Serial.printf("Dinlenen Port: %d\n", UDP_PORT);
     udp.begin(UDP_PORT);
   } else {
-    Serial.println("\n[HATA] Wi-Fi Baglanamadi!");
+    Serial.printf("\n[HATA] Robot %d Wi-Fi'a Baglanamadi!\n", ROBOT_ID);
   }
 }
 
@@ -128,23 +152,20 @@ void loop() {
           geriGit();
           break;
 
-        case 'S':
-        case 's':
-          motorlariDurdur();
-          break;
-
         case 'R':
         case 'r':
-         sagaGit();
+          sagaGit();
           break;
 
         case 'L':
         case 'l':
-         solaGit();
+          solaGit();
           break;
 
+        case 'S':
+        case 's':
         default:
-        motorlariDurdur();
+          motorlariDurdur();
           break;
       }
     }
