@@ -1,7 +1,18 @@
 /*
- * ESP32-S3 + TB6612FNG Senkron UDP Motor Sürücü Kodu
- * Çoklu Robot Pin Yapılandırması
- * PWMA ve PWMB -> Donanımsal 3.3V bağlı
+ * ESP32-S3 + TB6612FNG Senkron UDP Motor Sürücü Kodu (PWM hız ayarlı)
+ *
+ * Robot 1 ve 2: PWMA -> GPIO1, PWMB -> GPIO2 (hız yazılımdan ayarlanır)
+ * Robot 3     : PWMA/PWMB donanımsal 3.3V'a bağlı (hız sabit, referans robot)
+ *
+ * Amaç: Robot 1 ve 2'nin hızını Robot 3'ün hızına eşitlemek.
+ *
+ * Hız ayarı iki şekilde yapılır:
+ *  1) Aşağıdaki SPEED_A / SPEED_B varsayılan değerleri (0-255)
+ *  2) Çalışırken UDP ile canlı ayar (yeniden yüklemeye gerek yok):
+ *       "VA180" -> sadece A motoru (sol) hızı 180
+ *       "VB170" -> sadece B motoru (sağ) hızı 170
+ *       "V175"  -> ikisi birden 175
+ *     Seri monitörde yazdırılan değeri bulunca aşağıya SPEED_A/SPEED_B olarak yaz.
  */
 
 #include <WiFi.h>
@@ -11,22 +22,34 @@
 // HANGİ ROBOTA YÜKLÜYORSAN BURAYI DEĞİŞTİR:
 // 1, 2 veya 3 yaz
 // ==========================================
-#define ROBOT_ID 3
+#define ROBOT_ID 2
 
-// --- HER ROBOTUN KENDİNE ÖZEL PİN BAĞLANTILARI ---
+// --- HER ROBOTUN KENDİNE ÖZEL PİN BAĞLANTILARI VE HIZ AYARLARI ---
 #if ROBOT_ID == 1
   #define PIN_AIN1 5
   #define PIN_AIN2 4
   #define PIN_BIN1 15
   #define PIN_BIN2 7
   #define PIN_STBY 6
+  #define HAS_PWM 1
+  #define PIN_PWMA 1
+  #define PIN_PWMB 2
+  // Robot 3'ün hızına denk gelecek şekilde kalibre et (0-255)
+  #define SPEED_A 120
+  #define SPEED_B 120
 
 #elif ROBOT_ID == 2
-  #define PIN_AIN1 5
-  #define PIN_AIN2 4
-  #define PIN_BIN1 7
-  #define PIN_BIN2 15
+  #define PIN_AIN1 15
+  #define PIN_AIN2 7
+  #define PIN_BIN1 4
+  #define PIN_BIN2 5
   #define PIN_STBY 6
+  #define HAS_PWM 1
+  #define PIN_PWMA 1
+  #define PIN_PWMB 2
+  // Robot 3'ün hızına denk gelecek şekilde kalibre et (0-255)
+  #define SPEED_A 245
+  #define SPEED_B 245
 
 #elif ROBOT_ID == 3
   #define PIN_AIN1 4
@@ -34,9 +57,47 @@
   #define PIN_BIN1 7
   #define PIN_BIN2 15
   #define PIN_STBY 6
+  // Robot 3'te PWM pini yok, PWMA/PWMB sürekli 3.3V (referans hız)
+  #define HAS_PWM 0
 
 #else
   #error "Gecersiz ROBOT_ID! Lutfen 1, 2 veya 3 secin."
+#endif
+
+// --- PWM AYARLARI ---
+#if HAS_PWM
+  const int PWM_FREKANS = 20000;   // 20 kHz (motor sesi duyulmasın)
+  const int PWM_COZUNURLUK = 8;    // 8 bit -> 0-255
+  const int PWM_KANAL_A = 0;       // sadece eski çekirdek (2.x) için
+  const int PWM_KANAL_B = 1;
+
+  int hizA = SPEED_A;
+  int hizB = SPEED_B;
+
+  void pwmBaslat() {
+  #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcAttach(PIN_PWMA, PWM_FREKANS, PWM_COZUNURLUK);
+    ledcAttach(PIN_PWMB, PWM_FREKANS, PWM_COZUNURLUK);
+  #else
+    ledcSetup(PWM_KANAL_A, PWM_FREKANS, PWM_COZUNURLUK);
+    ledcSetup(PWM_KANAL_B, PWM_FREKANS, PWM_COZUNURLUK);
+    ledcAttachPin(PIN_PWMA, PWM_KANAL_A);
+    ledcAttachPin(PIN_PWMB, PWM_KANAL_B);
+  #endif
+  }
+
+  void pwmYaz() {
+  #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(PIN_PWMA, hizA);
+    ledcWrite(PIN_PWMB, hizB);
+  #else
+    ledcWrite(PWM_KANAL_A, hizA);
+    ledcWrite(PWM_KANAL_B, hizB);
+  #endif
+  }
+#else
+  void pwmBaslat() {}
+  void pwmYaz() {}
 #endif
 
 // --- WI-FI AĞ BİLGİLERİ ---
@@ -50,37 +111,40 @@ char packetBuffer[32];
 unsigned long sonPaketZamani = 0;
 const unsigned long TIMEOUT_SURESI = 600; // 600 ms veri gelmezse güvenlik kilidi
 
-// 1. İLERİ: Her iki motor da tekerleri ileri sürecek
+// 1. İLERİ
 void ileriGit() {
   digitalWrite(PIN_STBY, HIGH);
-  // Eğer motorlardan biri geri dönüyorsa o kanalın HIGH/LOW yerini değiştir
+  pwmYaz();
   digitalWrite(PIN_AIN1, LOW);
   digitalWrite(PIN_AIN2, HIGH);
   digitalWrite(PIN_BIN1, HIGH);
   digitalWrite(PIN_BIN2, LOW);
 }
 
-// 2. GERİ: İleri fonksiyonunun tam tersi
+// 2. GERİ
 void geriGit() {
   digitalWrite(PIN_STBY, HIGH);
+  pwmYaz();
   digitalWrite(PIN_AIN1, HIGH);
   digitalWrite(PIN_AIN2, LOW);
   digitalWrite(PIN_BIN1, LOW);
   digitalWrite(PIN_BIN2, HIGH);
 }
 
-// 3. SAĞA DÖN: Sol motor ileri basar, Sağ motor geri çeker (Kendi ekseninde döner)
+// 3. SAĞA DÖN (kendi ekseninde)
 void sagaGit() {
   digitalWrite(PIN_STBY, HIGH);
+  pwmYaz();
   digitalWrite(PIN_AIN1, LOW);
   digitalWrite(PIN_AIN2, HIGH);
   digitalWrite(PIN_BIN1, LOW);
   digitalWrite(PIN_BIN2, HIGH);
 }
 
-// 4. SOLA DÖN: Sol motor geri çeker, Sağ motor ileri basar (Kendi ekseninde döner)
+// 4. SOLA DÖN (kendi ekseninde)
 void solaGit() {
   digitalWrite(PIN_STBY, HIGH);
+  pwmYaz();
   digitalWrite(PIN_AIN1, HIGH);
   digitalWrite(PIN_AIN2, LOW);
   digitalWrite(PIN_BIN1, HIGH);
@@ -94,6 +158,28 @@ void motorlariDurdur() {
   digitalWrite(PIN_BIN2, LOW);
 }
 
+// Canlı hız ayarı: "VA180", "VB170", "V175"
+// Robot 3'te PWM olmadığı için sadece bilgi yazdırır.
+void hizKomutuIsle(const char* p) {
+#if HAS_PWM
+  char hedef = 'X';
+  const char* sayi = p + 1;
+  if (p[1] == 'A' || p[1] == 'a') { hedef = 'A'; sayi = p + 2; }
+  else if (p[1] == 'B' || p[1] == 'b') { hedef = 'B'; sayi = p + 2; }
+  else { hedef = 'X'; }
+
+  int deger = constrain(atoi(sayi), 0, 255);
+
+  if (hedef == 'A' || hedef == 'X') hizA = deger;
+  if (hedef == 'B' || hedef == 'X') hizB = deger;
+
+  pwmYaz();
+  Serial.printf("[HIZ] Robot %d -> A: %d | B: %d\n", ROBOT_ID, hizA, hizB);
+#else
+  Serial.printf("[HIZ] Robot %d'te PWM yok, komut yok sayildi.\n", ROBOT_ID);
+#endif
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -103,11 +189,19 @@ void setup() {
   pinMode(PIN_BIN2, OUTPUT);
   pinMode(PIN_STBY, OUTPUT);
 
+  pwmBaslat();
+  pwmYaz();
+
   digitalWrite(PIN_STBY, HIGH);
   motorlariDurdur();
 
   Serial.println("\n=================================");
   Serial.printf(">>> ROBOT %d BASLATILIYOR <<<\n", ROBOT_ID);
+#if HAS_PWM
+  Serial.printf("PWM aktif | A: %d | B: %d\n", hizA, hizB);
+#else
+  Serial.println("PWM yok (PWMA/PWMB 3.3V sabit)");
+#endif
   Serial.println("=================================");
 
   // Wi-Fi Bağlantısı
@@ -139,6 +233,13 @@ void loop() {
     if (len > 0) {
       packetBuffer[len] = '\0';
       char komut = packetBuffer[0];
+
+      // Hız ayar komutu hareket komutu değildir, zaman aşımını sıfırlamaz
+      if (komut == 'V' || komut == 'v') {
+        hizKomutuIsle(packetBuffer);
+        return;
+      }
+
       sonPaketZamani = millis();
 
       switch (komut) {
