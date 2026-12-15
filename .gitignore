@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+vosk-model-small-tr-0.3/
+*.zip
+.DS_Store
+Thumbs.db

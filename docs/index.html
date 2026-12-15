@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>triMAZE — Üç Robot, Tek Vizyon</title>
+  <style>
+    :root {
+      --bg: #08080f;
+      --bg-card: #12121f;
+      --bg-soft: #18182a;
+      --purple: #9b5cff;
+      --purple-soft: rgba(155, 92, 255, 0.16);
+      --amber: #ffb020;
+      --amber-soft: rgba(255, 176, 32, 0.16);
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --text: #f3f4f8;
+      --muted: #a1a6bc;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 18% 8%, rgba(155, 92, 255, 0.22), transparent 42%),
+        radial-gradient(circle at 85% 18%, rgba(255, 176, 32, 0.16), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+
+    /* Üst Bilgi Şeridi */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--amber);
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .top-bar span.right {
+      color: #c4b5fd;
+    }
+
+    /* Hero Bölümü */
+    .hero {
+      text-align: center;
+      padding: 28px 16px 24px;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--purple-soft);
+      border: 1px solid rgba(155, 92, 255, 0.4);
+      color: #ddd6fe;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    h1 {
+      font-size: clamp(2.4rem, 7vw, 3.8rem);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      background: linear-gradient(95deg, #ffffff 10%, #c4b5fd 52%, var(--amber) 95%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.05;
+    }
+
+    .subtitle-en {
+      font-size: 0.82rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .tagline {
+      margin-top: 18px;
+      font-size: clamp(1.35rem, 4vw, 1.85rem);
+      font-weight: 800;
+    }
+
+    .tagline em {
+      font-style: normal;
+      color: var(--amber);
+    }
+
+    .hero-desc {
+      max-width: 660px;
+      margin: 10px auto 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      opacity: 0.94;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--purple), #6d28d9);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(109, 40, 217, 0.35);
+    }
+
+    .btn-outline {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid rgba(255, 176, 32, 0.45);
+    }
+
+    /* Bölüm Başlıkları */
+    .section {
+      margin-top: 28px;
+    }
+
+    .section-title {
+      font-size: 0.86rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #c4b5fd;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::before {
+      content: "";
+      width: 4px;
+      height: 16px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, var(--purple), var(--amber));
+    }
+
+    /* Demo Video Kartı */
+    .video-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .video-wrap {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      justify-content: center;
+    }
+
+    .video-wrap video {
+      width: 100%;
+      max-height: 500px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .video-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid rgba(255, 176, 32, 0.35);
+    }
+
+    /* 4 Adım Akış */
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .step-card.purple {
+      border-color: rgba(155, 92, 255, 0.45);
+    }
+
+    .step-card.amber {
+      border-color: rgba(255, 176, 32, 0.45);
+    }
+
+    .step-num {
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--amber);
+      margin-bottom: 4px;
+    }
+
+    .step-card.purple .step-num {
+      color: #c4b5fd;
+    }
+
+    .step-card h3 {
+      font-size: 0.96rem;
+      margin-bottom: 4px;
+    }
+
+    .step-card p {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    /* Komut Tablosu */
+    .cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .cmd-chip {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .cmd-chip strong {
+      display: block;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    .cmd-chip span {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Donanım Zinciri */
+    .hw-flow {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .hw-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 10px;
+      text-align: center;
+    }
+
+    .hw-box.highlight {
+      border-color: rgba(255, 176, 32, 0.55);
+      background: linear-gradient(180deg, rgba(255, 176, 32, 0.08), var(--bg-card));
+    }
+
+    .hw-box strong {
+      display: block;
+      font-size: 0.88rem;
+      margin-bottom: 3px;
+    }
+
+    .hw-box span {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* İki Sütun Teknik Kartlar */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .info-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .info-card h3 {
+      font-size: 0.98rem;
+      color: #ddd6fe;
+      margin-bottom: 8px;
+    }
+
+    .info-card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .info-card li b {
+      color: var(--text);
+    }
+
+    /* Takım & Alt Bilgi */
+    .team-card {
+      margin-top: 28px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .team-names {
+      font-weight: 700;
+      font-size: 0.9rem;
+      letter-spacing: 0.03em;
+    }
+
+    .team-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .brand-foot {
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: var(--amber);
+    }
+
+    @media (max-width: 760px) {
+      .grid-4, .grid-2 {
+        grid-template-columns: 1fr 1fr;
+      }
+      .cmd-grid, .hw-flow {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .hw-flow .hw-box:last-child,
+      .cmd-grid .cmd-chip:last-child {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .grid-4, .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="top-bar">
+      <span>Kocaeli Üniversitesi · FOİMYO</span>
+      <span class="right">Robotik ve Yapay Zekâ</span>
+    </header>
+
+    <section class="hero">
+      <div class="logo-badge">
+        <span class="dot-live"></span>
+        Öğrenci Proje Sergisi · 2026–2027
+      </div>
+      <h1>triMAZE</h1>
+      <div class="subtitle-en">Three Robots · One Vision</div>
+      <h2 class="tagline">ÜÇ ROBOT, <em>TEK VİZYON.</em></h2>
+      <p class="hero-desc">
+        Üç adet ESP32-S3 tabanlı mobil robot; kamera üzerinden el hareketleri ve çevrimdışı Türkçe
+        sesli komutlarla Wi-Fi (UDP) üzerinden aynı anda, senkron hareket eder.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#demo">▶ Demo Videosunu İzle</a>
+        <a class="btn btn-outline" href="https://github.com/mertcankarakaya14/triMAZE" target="_blank" rel="noopener">
+          &lt;/&gt; GitHub Kaynak Kodları
+        </a>
+      </div>
+    </section>
+
+    <section class="section" id="demo">
+      <div class="section-title">Canlı Senkron Sürüş Demosu</div>
+      <div class="video-card">
+        <div class="video-wrap">
+          <video controls autoplay muted loop playsinline preload="metadata">
+            <source src="demo.mp4" type="video/mp4" />
+            Tarayıcınız video oynatmayı desteklemiyor.
+          </video>
+        </div>
+        <div class="video-caption">
+          <span>3× ESP32-S3 mobil robotun üçgen formasyonda eşzamanlı ileri / geri sürüş testi.</span>
+          <span class="pill">UDP Port 4210 · 20 kHz PWM</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Komut Robota Nasıl Ulaşır?</div>
+      <div class="grid-4">
+        <div class="step-card purple">
+          <div class="step-num">1 · KOMUT</div>
+          <h3>Çoklu Giriş</h3>
+          <p>El hareketi, çevrimdışı Türkçe sesli komut, klavye (WASD) veya kayıtlı rota.</p>
+        </div>
+        <div class="step-card purple">
+          <div class="step-num">2 · ALGILAMA</div>
+          <h3>Yapay Zekâ</h3>
+          <p>MediaPipe parmak sayısını, Vosk ise sesli komut kelimesini yerel olarak çözer.</p>
+        </div>
+        <div class="step-card amber">
+          <div class="step-num">3 · İLETİM</div>
+          <h3>Wi-Fi / UDP</h3>
+          <p>Hedef robotlara 200 ms aralıkla komut ve yön bazlı canlı PWM kalibrasyonu gider.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">4 · HAREKET</div>
+          <h3>Senkron Sürüş</h3>
+          <p>Üç robot eşzamanlı hareket eder; bağlantı kesilirse 600 ms'de otomatik durur.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Kontrol Komutları (El · Ses · Klavye)</div>
+      <div class="cmd-grid">
+        <div class="cmd-chip">
+          <strong>İLERİ (F)</strong>
+          <span>1 Parmak · "ileri / bir" · W</span>
+        </div>
+        <div class="cmd-chip">
+          <strong>GERİ (B)</strong>
+          <span>2 Parmak · "geri / iki" · S</span>
+        </div>
+        <div class="cmd-chip">
+          <strong>SAĞA (R)</strong>
+          <span>3 Parmak · "sağ / üç" · D</span>
+        </div>
+        <div class="cmd-chip">
+          <strong>SOLA (L)</strong>
+          <span>4 Parmak · "sol / dört" · A</span>
+        </div>
+        <div class="cmd-chip">
+          <strong>DUR (S)</strong>
+          <span>Yumruk · "dur / beş" · Space</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Robotun İçinde Ne Var?</div>
+      <div class="hw-flow">
+        <div class="hw-box">
+          <strong>PİL</strong>
+          <span>2× 18650 Li-ion</span>
+        </div>
+        <div class="hw-box">
+          <strong>KORUMA</strong>
+          <span>BMS Devresi</span>
+        </div>
+        <div class="hw-box">
+          <strong>DÜŞÜRÜCÜ</strong>
+          <span>LM2596 Buck</span>
+        </div>
+        <div class="hw-box highlight">
+          <strong>ESP32-S3</strong>
+          <span>+ TB6612FNG Sürücü</span>
+        </div>
+        <div class="hw-box">
+          <strong>MOTORLAR</strong>
+          <span>2× DC Redüktörlü</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Yazılım &amp; Kalibrasyon Mimarisi</div>
+      <div class="grid-2">
+        <div class="info-card">
+          <h3>PC Kontrol İstasyonu (triMaze.py)</h3>
+          <ul>
+            <li><b>Görüntü İşleme:</b> OpenCV + MediaPipe Hands (720p kamera yakalama).</li>
+            <li><b>Çevrimdışı Ses:</b> Vosk Türkçe modeli (internet olmadan gramer kısıtlı tanıma).</li>
+            <li><b>Akıllı Kalibrasyon:</b> İleri ve geri sürüş için ayrı A/B motor PWM profilleri.</li>
+            <li><b>Saha Araçları:</b> Tekil (1/2/3) veya senkron (0) hedef seçimi, ağ ping takibi, rota kayıt/oynatma.</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <h3>Gömülü Sistem (triMAZE.ino)</h3>
+          <ul>
+            <li><b>Kablosuz İletişim:</b> ESP32-S3 Wi-Fi STA + UDP 4210 dinleyicisi.</li>
+            <li><b>Motor Kontrolü:</b> 20 kHz 8-bit LEDC PWM ile sessiz ve hassas sürüş.</li>
+            <li><b>Canlı Ayar:</b> <code>VA</code>, <code>VB</code> ve <code>V</code> paketleriyle yeniden kod yüklemeden hız eşitleme.</li>
+            <li><b>Güvenlik Kilidi:</b> 600 ms paket gelmezse motorları otomatik durdurma.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="team-card">
+      <div>
+        <div class="team-names">MERT CAN KARAKAYA · ARINÇ YALÇIN · ZEHRA NAZ TAŞKIN · EBRAR TEKİN</div>
+        <div class="team-sub">Kocaeli Üniversitesi · FOİMYO — triMAZE Projesi</div>
+      </div>
+      <div class="brand-foot">TRIMAZE</div>
+    </footer>
+  </main>
+</body>
+</html>
